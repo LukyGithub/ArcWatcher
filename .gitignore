@@ -1,0 +1,23 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+.pydeps/
+.tmp/
+
+# Node
+frontend/node_modules/
+node_modules/
+.npm-cache/
+frontend/.npm-cache/
+
+# App data and generated artifacts (optional to ignore; included here as a pre-processed demo)
+# data/arcwatcher.db
+# data/artifacts/
+# data/uploads/
+
+# Test/browser artifacts
+.chrome-profile/
+analysis/
+frontend/shot_*.png
+frontend/*.cjs
