@@ -1,6 +1,8 @@
 # ArcWatcher
 
-ArcWatcher turns slow-motion ball-launcher clips into calibrated ballistics data. For each clip it finds every blue and yellow ball, links detections into trajectories, trims each trajectory when the ball hits the ground or its launch arc is interrupted, fixes each fit to the launch position seen in the first detections, and derives launch speed, launch angle and timing. Blue-ball spin can optionally be estimated with translation-compensated optical flow.
+> **AI disclaimer:** This entire repository is made by AI. It is only inteded as a tool and could be done manually (it would just take a lot of time). I read close to none of the code and and only made sure it somehow works.
+
+ArcWatcher turns slow-motion ball-launcher clips into calibrated ballistics data. For each clip it finds every blue and yellow ball, links detections into trajectories, trims each trajectory when the ball hits the ground or its launch arc is interrupted, fixes each fit to the launch position seen in the first detections, and derives launch speed, launch angle and timing. Blue-ball spin can optionally be estimated with translation-compensated optical flow. This tool is intended for calibrating shooting mechanisms for FIRST Tech challenge robots in the 2026/2027 season BIOBUZZ.
 
 It is a local full-stack app: **Python / FastAPI / OpenCV** in the backend and **React + TypeScript** in the frontend, served from one local process.
 
