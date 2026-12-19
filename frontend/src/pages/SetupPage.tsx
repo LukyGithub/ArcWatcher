@@ -144,10 +144,12 @@ interface VideoRowProps {
   processedBatch?: string | null
   onPatch: (id: string, changes: Record<string, unknown>) => Promise<void>
   onPreview: (v: Video) => void
+  onDelete: (v: Video) => void
+  deleteBlocked?: boolean
   busy: boolean
 }
 
-function VideoRow({ video, processedBatch, onPatch, onPreview, busy }: VideoRowProps) {
+function VideoRow({ video, processedBatch, onPatch, onPreview, onDelete, deleteBlocked, busy }: VideoRowProps) {
   const [fpsText, setFpsText] = useState(String(video.effective_fps ?? ''))
   const [rpmText, setRpmText] = useState(video.rpm ? String(video.rpm) : '')
   useEffect(() => setFpsText(String(video.effective_fps ?? '')), [video.effective_fps])
@@ -285,9 +287,25 @@ function VideoRow({ video, processedBatch, onPatch, onPreview, busy }: VideoRowP
         />
       </td>
       <td className="col-actions">
-        <button type="button" className="icon-btn" title="Preview video" onClick={() => onPreview(video)}>
-          <Eye size={17} />
-        </button>
+        <div className="video-row-actions">
+          <button type="button" className="icon-btn" title="Preview video" onClick={() => onPreview(video)}>
+            <Eye size={17} />
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm danger video-remove"
+            title={
+              deleteBlocked
+                ? 'Wait for the active batch using this clip to finish before removing it'
+                : `Remove ${video.filename} from the library`
+            }
+            aria-label={`Remove ${video.filename} from the library`}
+            onClick={() => onDelete(video)}
+            disabled={busy || deleteBlocked}
+          >
+            <Trash2 size={14} /> Remove
+          </button>
+        </div>
       </td>
     </tr>
   )
@@ -566,6 +584,17 @@ export default function SetupPage() {
     return map
   }, [batches])
 
+  const activeVideoIds = useMemo(() => {
+    const ids = new Set<string>()
+    for (const b of batches) {
+      if (b.status !== 'queued' && b.status !== 'processing') continue
+      for (const s of b.shots || []) {
+        if (s.video_id) ids.add(s.video_id)
+      }
+    }
+    return ids
+  }, [batches])
+
   const patchVideo = useCallback(
     async (id: string, changes: Record<string, unknown>) => {
       setBusyIds((prev) => new Set(prev).add(id))
@@ -681,6 +710,49 @@ export default function SetupPage() {
       }
     },
     [refreshBatches, toast],
+  )
+
+  const handleDeleteVideo = useCallback(
+    async (video: Video) => {
+      if (activeVideoIds.has(video.id)) {
+        toast('Wait for the active batch using this clip to finish before removing it', 'error')
+        return
+      }
+      const referencing = calibrations.filter((c) => c.data.reference_video_id === video.id).map((c) => c.name)
+      const cleanup =
+        video.source_kind === 'sample'
+          ? 'The sample file stays in the project folder and can be re-imported.'
+          : 'The uploaded original and its generated previews will be deleted.'
+      const referenceNote = referencing.length
+        ? ` It is the reference clip for calibration ${referencing.length === 1 ? 'profile' : 'profiles'} ${referencing
+            .map((name) => `“${name}”`)
+            .join(', ')}; choose a new reference there.`
+        : ''
+      if (
+        !window.confirm(
+          `Remove “${video.filename}” from the library? Existing batch results are kept. ${cleanup}${referenceNote}`,
+        )
+      ) {
+        return
+      }
+      setBusyIds((prev) => new Set(prev).add(video.id))
+      try {
+        await api.deleteVideo(video.id)
+        if (previewVideo?.id === video.id) setPreviewVideo(null)
+        await Promise.all([refreshVideos(), refreshSamples()])
+        toast('Video removed from the library', 'success')
+      } catch (err) {
+        toast(errorMessage(err), 'error')
+        await Promise.all([refreshVideos().catch(() => undefined), refreshSamples().catch(() => undefined)])
+      } finally {
+        setBusyIds((prev) => {
+          const next = new Set(prev)
+          next.delete(video.id)
+          return next
+        })
+      }
+    },
+    [activeVideoIds, calibrations, previewVideo, refreshSamples, refreshVideos, toast],
   )
 
   if (loading) {
@@ -932,7 +1004,7 @@ export default function SetupPage() {
             <p>
               {videos.length === 0
                 ? 'Nothing here yet — upload clips or import the samples above.'
-                : `${videos.length} clip${videos.length === 1 ? '' : 's'} in your library. Edit the capture settings directly in the table.`}
+                : `${videos.length} clip${videos.length === 1 ? '' : 's'} in your library. Edit the capture settings directly in the table. Removing a clip keeps its finished batch results.`}
             </p>
           </div>
           <div className="library-tools">
@@ -992,7 +1064,9 @@ export default function SetupPage() {
                   <th title="Fit parabolic trajectory and launch data">Fit</th>
                   <th title="Optical-flow ball spin (blue balls only)">Spin</th>
                   <th title="Mark clip as blurry">Blur</th>
-                  <th />
+                  <th className="col-actions">
+                    <span className="sr-only">Actions</span>
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -1003,6 +1077,8 @@ export default function SetupPage() {
                     processedBatch={processedMap[v.id]}
                     onPatch={patchVideo}
                     onPreview={setPreviewVideo}
+                    onDelete={(video) => void handleDeleteVideo(video)}
+                    deleteBlocked={activeVideoIds.has(v.id)}
                     busy={busyIds.has(v.id)}
                   />
                 ))}

@@ -4,6 +4,8 @@ __pycache__/
 *.pyc
 .pydeps/
 .tmp/
+.pytest_cache/
+.ruff_cache/
 
 # Node
 frontend/node_modules/
@@ -11,13 +13,28 @@ node_modules/
 .npm-cache/
 frontend/.npm-cache/
 
-# App data and generated artifacts (optional to ignore; included here as a pre-processed demo)
-# data/arcwatcher.db
-# data/artifacts/
-# data/uploads/
+# Local app data and generated artifacts (never commit)
+data/
+frontend/dist/
+
+# Large local input/sample clips (not part of the source tree)
+/*.mp4
+/*.mov
+/*.m4v
+/*.webm
+/*.mkv
+/*.avi
 
 # Test/browser artifacts
 .chrome-profile/
 analysis/
 frontend/shot_*.png
 frontend/*.cjs
+frontend/test_*
+
+# OS/editor cruft
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.log

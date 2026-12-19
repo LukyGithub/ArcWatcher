@@ -4,11 +4,12 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
-  Copy,
   Crosshair,
   Hand,
   Info,
   Maximize,
+  Pencil,
+  Plus,
   RefreshCw,
   Ruler,
   Save,
@@ -59,6 +60,15 @@ const DEFAULT_ENHANCE: EnhanceSettings = { contrast: 100, saturation: 100, sharp
 function rmsText(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return '—'
   return value < 0.005 ? '0.00' : value.toFixed(2)
+}
+
+function nextProfileName(baseName: string, calibrations: Calibration[]): string {
+  const root = (baseName || 'Calibration').replace(/\s+copy(?:\s+\d+)?$/i, '').trim() || 'Calibration'
+  const taken = new Set(calibrations.map((c) => c.name.trim().toLowerCase()))
+  let candidate = `${root} copy`
+  let n = 2
+  while (taken.has(candidate.toLowerCase())) candidate = `${root} copy ${n++}`
+  return candidate
 }
 
 function unsharpKernel(size: number, amount: number): number[] {
@@ -177,37 +187,54 @@ function ProfileBar({
   draft,
   dirty,
   saving,
+  isNew,
   onNameChange,
   onSave,
-  onDuplicate,
+  onNew,
   onMakeDefault,
   onDelete,
   onSelect,
   onReset,
   calibrations,
+  selectResetKey,
 }: {
   active: Calibration
   draft: CalibrationData
   dirty: boolean
   saving: boolean
+  isNew: boolean
   onNameChange: (name: string) => void
   onSave: () => void
-  onDuplicate: () => void
+  onNew: () => void
   onMakeDefault: () => void
   onDelete: () => void
   onSelect: (id: number) => void
   onReset: () => void
   calibrations: Calibration[]
+  selectResetKey: number
 }) {
+  const renaming = !isNew && draft.name.trim() !== '' && draft.name.trim() !== active.name
   return (
-    <section className="card profile-bar">
+    <section className={`card profile-bar ${isNew ? 'is-new-profile' : ''}`}>
       <div className="profile-bar-left">
         <div className="card-icon blue">
           <Ruler size={19} />
         </div>
         <label className="field profile-select-field">
           <span>Calibration profile</span>
-          <select value={active.id} onChange={(e) => onSelect(Number(e.target.value))}>
+          <select
+            key={selectResetKey}
+            value={isNew ? '__new__' : String(active.id)}
+            onChange={(e) => {
+              if (e.target.value === '__new__') return
+              onSelect(Number(e.target.value))
+            }}
+          >
+            {isNew ? (
+              <option value="__new__" disabled>
+                New profile (unsaved)
+              </option>
+            ) : null}
             {calibrations.map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
@@ -221,31 +248,75 @@ function ProfileBar({
           <input type="text" value={draft.name} onChange={(e) => onNameChange(e.target.value)} maxLength={80} />
         </label>
         <div className="profile-flags">
-          {active.is_default ? <Pill tone="blue">Default</Pill> : null}
-          {dirty ? <Pill tone="warn">Unsaved changes</Pill> : <Pill tone="good">Saved</Pill>}
+          {!isNew && active.is_default ? <Pill tone="blue">Default</Pill> : null}
+          {isNew ? (
+            <Pill tone="warn">Not saved</Pill>
+          ) : dirty ? (
+            <Pill tone="warn">Unsaved changes</Pill>
+          ) : (
+            <Pill tone="good">Saved</Pill>
+          )}
         </div>
       </div>
       <div className="profile-bar-actions">
-        {!active.is_default ? (
+        {!isNew ? (
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={onNew}
+            title="Start a new profile using the current settings. Existing profiles stay untouched until you press Create profile."
+          >
+            <Plus size={14} /> New profile
+          </button>
+        ) : null}
+        {!isNew && !active.is_default ? (
           <button type="button" className="btn btn-ghost btn-sm" onClick={onMakeDefault} title="Use this profile by default for new batches">
             <Star size={14} /> Make default
           </button>
         ) : null}
-        <button type="button" className="btn btn-ghost btn-sm" onClick={onDuplicate} title="Create a copy of this profile">
-          <Copy size={14} /> Duplicate
-        </button>
-        {!active.is_default ? (
+        {!isNew && !active.is_default ? (
           <button type="button" className="btn btn-ghost btn-sm danger" onClick={onDelete} title="Delete this profile">
             <Trash2 size={14} /> Delete
           </button>
         ) : null}
-        <button type="button" className="btn btn-secondary btn-sm" onClick={onReset} disabled={!dirty} title="Discard unsaved changes">
-          <RefreshCw size={14} /> Reset
+        <button
+          type="button"
+          className="btn btn-secondary btn-sm"
+          onClick={onReset}
+          disabled={!dirty}
+          title={isNew ? 'Discard this new profile' : 'Discard unsaved changes'}
+        >
+          <RefreshCw size={14} /> {isNew ? 'Discard new' : 'Reset'}
         </button>
-        <button type="button" className="btn btn-primary btn-sm" onClick={onSave} disabled={!dirty || saving}>
+        <button
+          type="button"
+          className="btn btn-primary btn-sm"
+          onClick={onSave}
+          disabled={!dirty || saving}
+          title={isNew ? 'Create this new profile' : 'Save changes to this profile'}
+        >
           {saving ? <Spinner size={14} /> : <Save size={14} />}
-          Save profile
+          {isNew ? 'Create profile' : 'Save profile'}
         </button>
+      </div>
+      <div className={`profile-mode ${isNew ? 'is-new' : ''}`}>
+        {isNew ? <Plus size={14} /> : <Pencil size={14} />}
+        <span>
+          {isNew ? (
+            <>
+              New profile — <strong>Create profile</strong> adds it separately; existing profiles are untouched.
+            </>
+          ) : renaming ? (
+            <>
+              Editing existing profile — <strong>Save profile</strong> renames this profile. Use <strong>New profile</strong> to
+              create a separate one.
+            </>
+          ) : (
+            <>
+              Editing existing profile — <strong>Save profile</strong> updates this profile.
+            </>
+          )}
+        </span>
       </div>
     </section>
   )
@@ -278,6 +349,8 @@ export default function CalibrationPage() {
   const [draft, setDraft] = useState<CalibrationData | null>(null)
   const [source, setSource] = useState<Calibration | null>(null)
   const [dirty, setDirty] = useState(false)
+  const [isNewProfile, setIsNewProfile] = useState(false)
+  const [profileSelectKey, setProfileSelectKey] = useState(0)
   const [gaugeDirty, setGaugeDirty] = useState(false)
   const [saving, setSaving] = useState(false)
   const [toolMode, setToolMode] = useState<ToolMode>('gauges')
@@ -319,6 +392,7 @@ export default function CalibrationPage() {
     setDraft(copy)
     setSource(cal)
     setDirty(false)
+    setIsNewProfile(false)
     setGaugeDirty(false)
     setSelectedGauge(null)
     setSelectedAnchor(null)
@@ -847,28 +921,49 @@ export default function CalibrationPage() {
 
   const handleSave = async () => {
     if (!draft || !active) return
+    if (!isNewProfile && source && source.id !== selectedId) {
+      // The selector moved but the draft for the new selection has not loaded yet.
+      // Refuse rather than writing one profile's data over another.
+      toast('That profile is still loading — wait a moment and press Save again', 'error')
+      return
+    }
     const invalid = validateDraft(draft)
     if (invalid) {
       toast(invalid, 'error')
+      return
+    }
+    const wasNew = isNewProfile
+    const name = draft.name.trim() || (wasNew ? 'New calibration' : active.name)
+    const editingId = source?.id ?? active.id
+    const duplicateName = calibrations.some(
+      (c) => (wasNew || c.id !== editingId) && c.name.trim().toLowerCase() === name.toLowerCase(),
+    )
+    if (duplicateName) {
+      toast('Another calibration profile already uses that name. Choose a unique name.', 'error')
       return
     }
     setSaving(true)
     try {
       const dataToSave: CalibrationData = {
         ...draft,
+        name,
         reference_video_id: refVideoId ?? null,
         reference_media_id: refMediaId ?? null,
         reference_frame: refFrame,
       }
-      const res = await api.updateCalibration(active.id, { name: draft.name.trim() || active.name, data: dataToSave })
+      const res = wasNew
+        ? await api.createCalibration({ name, data: dataToSave })
+        : await api.updateCalibration(source?.id ?? active.id, { name, data: dataToSave })
       const saved = res.calibration
       setDraft(clone(saved.data))
       setSource(saved)
       setDirty(false)
+      setIsNewProfile(false)
       setGaugeDirty(false)
       setPerspectiveDirty(false)
       await refreshCalibrations()
-      toast('Calibration profile saved', 'success')
+      if (wasNew) setSelectedId(saved.id)
+      toast(wasNew ? 'New calibration profile created' : 'Calibration profile saved', 'success')
     } catch (err) {
       toast(errorMessage(err), 'error')
     } finally {
@@ -876,30 +971,36 @@ export default function CalibrationPage() {
     }
   }
 
-  const handleDuplicate = async () => {
-    if (!draft) return
-    try {
-      const copyName = `${draft.name} copy`
-      const res = await api.createCalibration({
-        name: copyName,
-        data: {
-          ...draft,
-          name: copyName,
-          reference_video_id: refVideoId ?? null,
-          reference_media_id: refMediaId ?? null,
-          reference_frame: refFrame,
-        },
-      })
-      await refreshCalibrations()
-      setSelectedId(res.calibration.id)
-      toast('Profile duplicated', 'success')
-    } catch (err) {
-      toast(errorMessage(err), 'error')
+  const handleNewProfile = () => {
+    if (!draft || !active || isNewProfile) return
+    if (dirty && !window.confirm('Start a new profile from the current settings? The existing profile stays at its last saved state.')) {
+      return
     }
+    setDraft({ ...clone(draft), name: nextProfileName(draft.name || active.name, calibrations) })
+    setIsNewProfile(true)
+    setDirty(true)
+  }
+
+  const handleSelectProfile = (id: number) => {
+    const cal = calibrations.find((c) => c.id === id)
+    if (!cal) return
+    if (isNewProfile || dirty) {
+      const message = isNewProfile
+        ? 'Discard this new profile and switch to the selected profile?'
+        : 'Discard unsaved changes and switch to the selected profile?'
+      if (!window.confirm(message)) {
+        // The native select already changed its visible value; remount it with the current one.
+        setProfileSelectKey((value) => value + 1)
+        return
+      }
+    }
+    setIsNewProfile(false)
+    setSelectedId(id)
+    loadDraft(cal)
   }
 
   const handleMakeDefault = async () => {
-    if (!active) return
+    if (!active || isNewProfile) return
     try {
       const res = await api.updateCalibration(active.id, { is_default: true })
       setSource(res.calibration)
@@ -911,7 +1012,7 @@ export default function CalibrationPage() {
   }
 
   const handleDelete = async () => {
-    if (!active || active.is_default) return
+    if (!active || active.is_default || isNewProfile) return
     if (!window.confirm(`Delete calibration profile “${active.name}”? Existing batches keep their own snapshot.`)) return
     try {
       await api.deleteCalibration(active.id)
@@ -924,6 +1025,13 @@ export default function CalibrationPage() {
   }
 
   const handleReset = () => {
+    if (isNewProfile) {
+      if (active || displaySource) {
+        loadDraft(active || displaySource!)
+        toast('New profile discarded', 'info')
+      }
+      return
+    }
     if (displaySource) {
       loadDraft(displaySource)
       toast('Unsaved changes discarded', 'info')
@@ -1099,16 +1207,18 @@ export default function CalibrationPage() {
         draft={draft}
         dirty={dirty}
         saving={saving}
+        isNew={isNewProfile}
         calibrations={calibrations}
+        selectResetKey={profileSelectKey}
         onNameChange={(name) => {
           setDraft({ ...draft, name })
           markDirty()
         }}
         onSave={() => void handleSave()}
-        onDuplicate={() => void handleDuplicate()}
+        onNew={handleNewProfile}
         onMakeDefault={() => void handleMakeDefault()}
         onDelete={() => void handleDelete()}
-        onSelect={(id) => setSelectedId(id)}
+        onSelect={handleSelectProfile}
         onReset={handleReset}
       />
 
@@ -2085,10 +2195,10 @@ export default function CalibrationPage() {
             ) : null}
             <div className="settings-actions">
               <button type="button" className="btn btn-secondary" onClick={handleReset} disabled={!dirty}>
-                <RefreshCw size={15} /> Reset
+                <RefreshCw size={15} /> {isNewProfile ? 'Discard new' : 'Reset'}
               </button>
               <button type="button" className="btn btn-primary" onClick={() => void handleSave()} disabled={!dirty || saving || Boolean(invalid)}>
-                {saving ? <Spinner size={15} /> : <Save size={15} />} Save profile
+                {saving ? <Spinner size={15} /> : <Save size={15} />} {isNewProfile ? 'Create profile' : 'Save profile'}
               </button>
             </div>
             <p className="settings-footnote">

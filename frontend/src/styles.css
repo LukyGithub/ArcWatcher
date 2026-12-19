@@ -1054,3 +1054,22 @@ body { background: var(--bg); }
   .rect-helper-row .btn { margin-left: 0; }
   .warp-visual-row { align-items: flex-start; flex-direction: column; }
 }
+
+/* video library removal */
+.video-table .col-actions { width: 150px; }
+.video-row-actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.video-row-actions .icon-btn, .video-row-actions .btn { flex: 0 0 auto; }
+.video-row-actions .btn.danger { color: var(--red); }
+.video-row-actions .btn.danger:hover:not(:disabled) { color: var(--red); background: rgba(233, 113, 122, 0.1); }
+.video-row-actions .btn:disabled { opacity: 0.35; }
+
+/* calibration profile mode banner */
+.profile-bar { row-gap: 10px; }
+.profile-mode { flex-basis: 100%; display: flex; align-items: flex-start; gap: 7px; padding-top: 10px; border-top: 1px solid var(--border); font-size: 11.5px; line-height: 1.45; color: var(--faint); }
+.profile-mode svg { flex: 0 0 auto; margin-top: 1px; }
+.profile-mode strong { color: var(--muted); font-weight: 650; }
+.profile-mode.is-new { color: #bfcdff; }
+.profile-mode.is-new strong { color: #e3e9ff; }
+@media (max-width: 720px) {
+  .profile-mode { padding-top: 8px; }
+}

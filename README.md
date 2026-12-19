@@ -6,7 +6,7 @@ ArcWatcher turns slow-motion ball-launcher clips into calibrated ballistics data
 
 It is a local full-stack app: **Python / FastAPI / OpenCV** in the backend and **React + TypeScript** in the frontend, served from one local process.
 
-The workspace already contains the supplied 4K clips, their thumbnails/previews, and completed batches of **12 clips → 47 balls**, so the app is usable immediately.
+The current workspace contains the supplied 4K clips (kept in the project root) plus their previews and user data, so the app is usable immediately. Those clips, the SQLite database and generated artifacts are local-only and intentionally ignored by git; a fresh clone starts with an empty library and can upload its own clips, or you can place sample files in the project root and use **Import samples**.
 
 ![Explore page with calibrated grid, raw-detection rings, trails, spin rings and ghost detections](docs/screenshots/explore.png)
 
@@ -72,7 +72,7 @@ Then open **http://127.0.0.1:8000**. Stop the server with `Ctrl+C`.
 
 - Use `--host 0.0.0.0` to expose the app to another device on your network (there is no login, so only do this on a trusted network).
 - `ARCWATCHER_HOST` and `ARCWATCHER_PORT` environment variables can replace the CLI flags.
-- The bundled `frontend/dist` is platform-independent, so the Node/npm steps are only needed once to build the UI (or after frontend changes). The backend still needs its Python packages.
+- The frontend build output (`frontend/dist`) is platform-independent but not tracked in git. Run `npm install` and `npm run build` once after checkout, and again after frontend changes. The backend still needs its Python packages.
 - FFmpeg is bundled by `imageio-ffmpeg`; no separate system FFmpeg install is required.
 - On Windows-on-ARM, use an **x64** Python for the venv (for example `py -3.13-64 -m venv .venv`) so OpenCV installs from wheels.
 - If your Python installation lacks the venv module (common on minimal Debian/Ubuntu), install it first, for example `sudo apt install python3-venv`. On Windows, replace `py -3` with `python` if the py launcher is unavailable.
@@ -89,7 +89,7 @@ py -3.13-64 -m venv .venv
 ```
 
 - Python packages listed in [`requirements.txt`](requirements.txt). The current `.venv` has OpenCV 5.1.0, FastAPI 0.168.3 and imageio-ffmpeg, which bundles the FFmpeg binary used for previews. No separate system FFmpeg install is needed.
-- **Node.js 18+ with npm** only if you want to build or rebuild the frontend. The built UI is in `frontend/dist/`.
+- **Node.js 18+ with npm** to build the frontend. The build output is generated in `frontend/dist/` and is not tracked.
 - A Chromium-based browser (Chrome or Edge) for H.264 preview playback.
 
 ---
@@ -104,6 +104,7 @@ py -3.13-64 -m venv .venv
   - **RPM** — the RPM value associated with the clip, used in names and graphs.
   - **Ball type** — Blue, Yellow or Mixed. Spin is only available for blue balls, so it is disabled for Yellow clips.
   - **Fit / Spin / Blur** toggles. Blur is metadata; detection adapts automatically, and the flag stays with the results.
+- **Remove** at the end of each video row drops that clip from the library. For uploads it deletes the stored original and generated previews; for root sample clips the file stays on disk and can be re-imported. Finished batch results are kept, and removal is disabled while a batch using the clip is queued or processing. If a calibration profile uses the clip as its reference, the confirmation says so before you remove it.
 - Use the selection checkboxes to choose which clips go into the next batch. A bulk **Set 120 fps** button is included.
 - **Process N videos** creates a batch. The batch card tracks progress per clip and shows fitted-ball counts and a gravity check when done. If you leave the page, processing continues in the background.
 - **Batch history** lists every processed batch newest-first with clip/ball counts plus **Explore**, **Data lab** and **Delete** actions. Deleting a batch removes only its results; video files and calibration profiles stay. The latest batch card also has a delete icon.
@@ -150,7 +151,7 @@ Open **Calibration** to make the measurements match your rig.
 - **Warp preview** — after a perspective is solved, the calibration frame shows the warped 10 cm world grid plus **+X / +Y** axis arrows at the frame centre, making the homography and its orientation visible. The grid can be toggled in the anchor panel. Four anchors give an exact solution; more, well-spread anchors give a meaningful RMS and a more stable fit. The solver rejects mirrored/swapped axis assignments and near-collinear sets.
 - **Scale & anchors** — px/cm at `x_ref`, drift per px, reference x, a visual reference launch marker (x/height), and the ground line.
 - **Lens distortion** — a radial `k1` slider or the **Straight-edge tool**: click 3+ points on a known straight edge (away from the image centre), solve `k1`, inspect the residual improvement, and apply. The solver reports an unreliable result rather than silently applying a weak fit.
-- **Profiles**, duplication, default selection and deletion are supported. Batches store a snapshot of the calibration they were processed with, so editing a profile never changes old results; run a new batch to use the new calibration. Saving an active planar-perspective profile re-solves its homography with the current lens k1 and frame dimensions.
+- **Profiles** — the profile bar always shows whether you are **Editing existing profile** or creating a **New profile**. Saving while editing updates only the selected profile (or renames it if you changed the name — the mode line says so); **New profile** starts an unsaved copy of the current settings and **Create profile** adds it separately. Use **Discard new** to cancel the new copy. Profile names must be unique, and switching profiles or discarding with unsaved changes asks first. Batches store a snapshot of the calibration they were processed with, so editing a profile never changes old results; run a new batch to use the new calibration. Saving an active planar-perspective profile re-solves its homography with the current lens k1 and frame dimensions.
 
 #### Calibration model
 
@@ -227,15 +228,15 @@ backend/
     calibration.py        scale/homography mappings, gauges, lens/perspective solvers, grid sampling
     detection.py          colour-excess ball detection
     tracking.py           multi-ball tracker, trim logic, robust free-flight fit
-    physics.py            common-launch fit, launch metrics, spin summaries, ball-object builder
+    physics.py            detected-launch anchored fit, launch metrics, spin summaries, ball-object builder
     rotation.py           DIS optical-flow spin estimation
     processing.py         background batch worker
     media.py              probing, thumbnails, preview proxies, frame timestamps, image handling
 frontend/
   src/                     React/TypeScript app
   scripts/build.mjs        esbuild-based production build
-  dist/                    built frontend served by FastAPI
-data/                      SQLite DB + generated artifacts, uploads, calibration_media
+  dist/                    built frontend served by FastAPI (generated, not tracked)
+data/                      SQLite DB + generated artifacts, uploads, calibration_media (local only, not tracked)
 run.ps1                    start script
 requirements.txt
 ```
@@ -253,4 +254,8 @@ No frontend dev server is needed: FastAPI serves `frontend/dist`, including SPA 
 
 ### Reset or re-run the sample data
 
-The supplied sample clips are referenced from the project root, so importing them does not copy the 4K files. To start clean, stop the server, remove `data/arcwatcher.db*` and `data/artifacts/*`, start again, then use **Import samples** on Setup. The bundled batches can also simply be re-processed with a new batch after editing FPS/RPM/ball type or creating a new calibration profile.
+The supplied sample clips are referenced from the project root, so importing them does not copy the 4K files; both the clips and everything under `data/` are kept out of git. To start clean, stop the server, remove `data/arcwatcher.db*`, `data/artifacts/*`, `data/uploads/*` and `data/calibration_media/*`, start again, then place your clips in the project root and use **Import samples** on Setup (or upload through the browser). Finished batches can also simply be re-run after editing FPS/RPM/ball type or creating a new calibration profile.
+
+### Version control
+
+Local-only files are intentionally ignored: `data/` (database, artifacts, uploads, calibration media), `frontend/dist/`, the large input videos in the project root, virtual environments, `node_modules` and test caches. The tracked documentation screenshots live in `docs/screenshots/`. After cloning, install the Python packages and run the frontend build once. Removing generated files from tracking does not rewrite earlier git history; they remain in older commits unless history is rewritten separately.

@@ -367,6 +367,11 @@ def delete_video(vid: str) -> dict:
     v = db.get_video(vid)
     if v is None:
         raise HTTPException(404, "Video not found")
+    for active_batch in db.list_batches():
+        if active_batch["status"] not in ("queued", "processing"):
+            continue
+        if any(shot.get("video_id") == vid for shot in db.list_shots(active_batch["id"], with_payload=False)):
+            raise HTTPException(409, "This clip is part of an active batch. Wait for the batch to finish before removing it.")
     db.delete_video(vid)
     # Only delete files that we own. Sample clips in the project folder and any
     # user-managed source paths are always left untouched.
